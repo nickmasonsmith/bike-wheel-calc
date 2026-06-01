@@ -8,30 +8,28 @@ from scipy.optimize import minimize
 class ModeMatrix:
     """Solve coupled lateral, radial, and torsional deflections."""
 
-    def B_theta(self, theta=[0.], comps=[0, 1, 2, 3]):
-        'Matrix to transform mode coefficients to vector components.'
+    def B_theta(self, theta=[0.], comps=[0, 1, 2, 3], deriv=0):
+        'Modal shape function and its derivatives.'
 
-        # Convert scalar values to arrays
         theta = np.atleast_1d(theta)
         comps = np.atleast_1d(comps)
 
+        fxns = [np.cos, lambda x: -np.sin(x), lambda x: -np.cos(x), np.sin]
+
         B = np.zeros((len(theta)*len(comps), 4 + 8*self.n_modes))
 
-        # For each angle theta
         for it in range(len(theta)):
 
-            # Zero mode
             for ic, c in enumerate(comps):
-                B[len(comps)*it + ic, c] = 1.
+                B[len(comps)*it + ic, c] = 1.*(deriv == 0)
 
-            # Higher modes
             for n in range(1, self.n_modes + 1):
-                cos_ni = np.cos(n*theta[it])
-                sin_ni = np.sin(n*theta[it])
+                f1_ni = n**deriv * fxns[deriv % 4](n*theta[it])
+                f2_ni = n**deriv * fxns[(deriv - 1) % 4](n*theta[it])
 
                 for ic, c in enumerate(comps):
-                    B[len(comps)*it + ic, 4 + 8*(n-1) + 2*c] = cos_ni
-                    B[len(comps)*it + ic, 4 + 8*(n-1) + 2*c+1] = sin_ni
+                    B[len(comps)*it + ic, 4 + 8*(n-1) + 2*c] = f1_ni
+                    B[len(comps)*it + ic, 4 + 8*(n-1) + 2*c + 1] = f2_ni
 
         return B
 
@@ -278,6 +276,80 @@ class ModeMatrix:
               for s, adj in zip(self.wheel.spokes, a)]
 
         return np.array(dT)
+
+    def moment_rad(self, theta, dm):
+        'Calculate radial bending moment at the location(s) specified by theta.'
+
+        R = self.wheel.rim.radius
+        f = (R/(R + self.wheel.rim.sec_params['y_0'])
+             if 'y_0' in self.wheel.rim.sec_params else 1.)
+        EI = f*self.wheel.rim.young_mod*self.wheel.rim.I_rad
+
+        return EI/R**2*(self.B_theta(theta, comps=1, deriv=2) +
+                        self.B_theta(theta, comps=2, deriv=1)).dot(dm)
+
+    def moment_lat(self, theta, dm):
+        'Calculate lateral bending moment at the location(s) specified by theta.'
+
+        R = self.wheel.rim.radius
+        f = (R/(R + self.wheel.rim.sec_params['y_0'])
+             if 'y_0' in self.wheel.rim.sec_params else 1.)
+        EI = f*self.wheel.rim.young_mod*self.wheel.rim.I_lat
+
+        return EI/R**2*(self.B_theta(theta, comps=0, deriv=2) +
+                        R*self.B_theta(theta, comps=3)).dot(dm)
+
+    def moment_tor(self, theta, dm):
+        'Calculate twisting moment at the location(s) specified by theta.'
+
+        R = self.wheel.rim.radius
+        f = (R/(R + self.wheel.rim.sec_params['y_0'])
+             if 'y_0' in self.wheel.rim.sec_params else 1.)
+        GJ = (1/f)*self.wheel.rim.shear_mod*self.wheel.rim.J_tor
+        EIw = f*self.wheel.rim.young_mod*self.wheel.rim.I_warp
+
+        M_GJ = GJ/R**2*(R*self.B_theta(theta, comps=3, deriv=1) -
+                        self.B_theta(theta, comps=0, deriv=1)).dot(dm)
+        M_W = EIw/R**4*(R*self.B_theta(theta, comps=3, deriv=3) -
+                        self.B_theta(theta, comps=0, deriv=3)).dot(dm)
+
+        return M_GJ + M_W
+
+    def normal_force(self, theta, dm):
+        'Calculate axial force in the rim at the location(s) specified by theta.'
+
+        R = self.wheel.rim.radius
+        y0 = (self.wheel.rim.sec_params['y_0']
+              if 'y_0' in self.wheel.rim.sec_params else 0.)
+        EA = R/(R+y0)*self.wheel.rim.young_mod*self.wheel.rim.area
+
+        return EA/R*(self.B_theta(theta, comps=2, deriv=1) -
+                     self.B_theta(theta, comps=1) +
+                     y0*self.B_theta(theta, comps=1, deriv=2)/R +
+                     y0*self.B_theta(theta, comps=2, deriv=1)/R).dot(dm)
+
+    def shear_force_rad(self, theta, dm):
+        'Calculate in-plane shear in the rim at the location(s) specified by theta.'
+
+        R = self.wheel.rim.radius
+        f = (R/(R + self.wheel.rim.sec_params['y_0'])
+             if 'y_0' in self.wheel.rim.sec_params else 1.)
+        EI = f*self.wheel.rim.young_mod*self.wheel.rim.I_rad
+
+        return -EI/R**3*(self.B_theta(theta, comps=1, deriv=3) +
+                         self.B_theta(theta, comps=2, deriv=2)).dot(dm)
+
+    def shear_force_lat(self, theta, dm):
+        'Calculate out-of-plane shear in the rim at the location(s) specified.'
+
+        R = self.wheel.rim.radius
+        f = (R/(R + self.wheel.rim.sec_params['y_0'])
+             if 'y_0' in self.wheel.rim.sec_params else 1.)
+        EI = f*self.wheel.rim.young_mod*self.wheel.rim.I_lat
+
+        return -(EI/R**3*(self.B_theta(theta, comps=0, deriv=3) +
+                          R*self.B_theta(theta, comps=3, deriv=1)).dot(dm)
+                 + self.moment_tor(theta, dm)/R)
 
     def __init__(self, wheel, N=10):
 

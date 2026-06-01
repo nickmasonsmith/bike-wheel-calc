@@ -103,6 +103,15 @@ rad_disp = response.rim_def_rad(theta)
 The load vector uses the same component order as the rest of the library:
 `[lateral, radial, tangential, twist]`.
 
+The solved response can also recover rim internal forces without dropping back
+to `ModeMatrix` helpers:
+
+```python
+moment = response.moment_rad(theta)
+normal_force = response.normal_force(theta)
+shear_force = response.shear_force_rad(theta)
+```
+
 ### Expert usage: `ModeMatrix`
 
 The Mode Matrix Method, described in [[1]](#references), is a numerical technique for solving the equations of motion of the wheel to arbitrary precision. In this method, the deformations functions are approximated by sine and cosine functions, e.g.
