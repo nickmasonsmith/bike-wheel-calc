@@ -54,6 +54,14 @@ class SolvedLoadCase:
         'twist': 'rim_def_rot',
         'rotation': 'rim_def_rot',
     }
+    _INTERNAL_FORCE_METHODS = {
+        'moment_rad': 'moment_rad',
+        'moment_lat': 'moment_lat',
+        'moment_tor': 'moment_tor',
+        'normal_force': 'normal_force',
+        'shear_force_rad': 'shear_force_rad',
+        'shear_force_lat': 'shear_force_lat',
+    }
 
     def __init__(self, load_case, mode_matrix, mode_coefficients):
         self.load_case = load_case
@@ -91,6 +99,48 @@ class SolvedLoadCase:
         'Return rim twist.'
 
         return self.rim_displacement(theta, component='twist')
+
+    def internal_force(self, theta, component='normal_force'):
+        'Return one internal-force family from the solved response.'
+
+        if component not in self._INTERNAL_FORCE_METHODS:
+            raise ValueError(
+                'Unknown internal-force component: {:s}. Choose one of {:s}.'
+                .format(component, ', '.join(sorted(self._INTERNAL_FORCE_METHODS.keys())))
+            )
+
+        method = getattr(self._mode_matrix, self._INTERNAL_FORCE_METHODS[component])
+        return method(theta, self._mode_coefficients)
+
+    def moment_rad(self, theta):
+        'Return radial bending moment.'
+
+        return self.internal_force(theta, component='moment_rad')
+
+    def moment_lat(self, theta):
+        'Return lateral bending moment.'
+
+        return self.internal_force(theta, component='moment_lat')
+
+    def moment_tor(self, theta):
+        'Return twisting moment.'
+
+        return self.internal_force(theta, component='moment_tor')
+
+    def normal_force(self, theta):
+        'Return rim normal force.'
+
+        return self.internal_force(theta, component='normal_force')
+
+    def shear_force_rad(self, theta):
+        'Return in-plane shear force.'
+
+        return self.internal_force(theta, component='shear_force_rad')
+
+    def shear_force_lat(self, theta):
+        'Return out-of-plane shear force.'
+
+        return self.internal_force(theta, component='shear_force_lat')
 
 
 class LoadCaseSolver:
