@@ -103,6 +103,26 @@ rad_disp = response.rim_def_rad(theta)
 The load vector uses the same component order as the rest of the library:
 `[lateral, radial, tangential, twist]`.
 
+To solve a mixed load case with multiple rim loads and spoke adjustments,
+use one explicit `LoadCase` shape:
+
+```python
+from bikewheelcalc import LoadCase, PointLoad
+
+adjustments = np.zeros(len(wheel.spokes))
+adjustments[0] = 0.001
+
+load_case = LoadCase(
+    point_loads=[
+        PointLoad(theta=0., force=[0., 500., 0., 0.]),
+        PointLoad(theta=np.pi/2, force=[100., 0., 0., 0.]),
+    ],
+    spoke_adjustments=adjustments,
+)
+response = solver.solve(load_case)
+tension_change = response.spoke_tension_change()
+```
+
 ### Expert usage: `ModeMatrix`
 
 The Mode Matrix Method, described in [[1]](#references), is a numerical technique for solving the equations of motion of the wheel to arbitrary precision. In this method, the deformations functions are approximated by sine and cosine functions, e.g.

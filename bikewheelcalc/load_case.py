@@ -24,17 +24,23 @@ class PointLoad:
 class LoadCase:
     'One or more point loads that should be solved together.'
 
-    def __init__(self, point_loads):
-        self.point_loads = [self._coerce_point_load(load) for load in point_loads]
+    def __init__(self, point_loads=None, spoke_adjustments=None):
+        if point_loads is None:
+            point_loads = []
 
-        if len(self.point_loads) == 0:
-            raise ValueError('Load cases must include at least one point load.')
+        self.point_loads = [self._coerce_point_load(load) for load in point_loads]
+        self.spoke_adjustments = self._coerce_spoke_adjustments(spoke_adjustments)
+
+        if len(self.point_loads) == 0 and self.spoke_adjustments is None:
+            raise ValueError(
+                'Load cases must include at least one point load or spoke adjustment.'
+            )
 
     @classmethod
     def point_load(cls, theta, force):
         'Build a load case from one point load.'
 
-        return cls([PointLoad(theta=theta, force=force)])
+        return cls(point_loads=[PointLoad(theta=theta, force=force)])
 
     @staticmethod
     def _coerce_point_load(load):
@@ -42,6 +48,13 @@ class LoadCase:
             return load
 
         raise TypeError('LoadCase point_loads must contain PointLoad objects.')
+
+    @staticmethod
+    def _coerce_spoke_adjustments(spoke_adjustments):
+        if spoke_adjustments is None:
+            return None
+
+        return np.asarray(spoke_adjustments, dtype=float).reshape(-1)
 
 
 class SolvedLoadCase:
@@ -55,10 +68,12 @@ class SolvedLoadCase:
         'rotation': 'rim_def_rot',
     }
 
-    def __init__(self, load_case, mode_matrix, mode_coefficients):
+    def __init__(self, load_case, mode_matrix, mode_coefficients,
+                 spoke_adjustments=None):
         self.load_case = load_case
         self._mode_matrix = mode_matrix
         self._mode_coefficients = mode_coefficients
+        self._spoke_adjustments = spoke_adjustments
 
     def rim_displacement(self, theta, component='lateral'):
         'Return one rim displacement component from the solved response.'
@@ -92,6 +107,14 @@ class SolvedLoadCase:
 
         return self.rim_displacement(theta, component='twist')
 
+    def spoke_tension_change(self):
+        'Return spoke tension change for the solved load case.'
+
+        return self._mode_matrix.spoke_tension_change(
+            self._mode_coefficients,
+            a=self._spoke_adjustments
+        )
+
 
 class LoadCaseSolver:
     'Solve wheel response for public load-case inputs.'
@@ -121,8 +144,20 @@ class LoadCaseSolver:
         for point_load in load_case.point_loads:
             force_vector = force_vector + mm.F_ext(point_load.theta, point_load.force)
 
+        spoke_adjustments = None
+        if load_case.spoke_adjustments is not None:
+            if len(load_case.spoke_adjustments) != len(self.wheel.spokes):
+                raise ValueError(
+                    'Spoke adjustment vectors must match the number of spokes '
+                    'in the wheel.'
+                )
+
+            spoke_adjustments = load_case.spoke_adjustments
+            force_vector = force_vector + mm.A_adj().dot(spoke_adjustments)
+
         mode_coefficients = np.linalg.solve(stiffness, force_vector)
 
         return SolvedLoadCase(load_case=load_case,
                               mode_matrix=mm,
-                              mode_coefficients=mode_coefficients)
+                              mode_coefficients=mode_coefficients,
+                              spoke_adjustments=spoke_adjustments)
