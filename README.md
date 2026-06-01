@@ -82,7 +82,28 @@ The first two arguments are tuples defining the position of the spoke nipple and
 wheel.apply_tension(800.)  # Apply 800 Newtons average radial tension.
 ```
 
-### Calculating wheel deformation
+### Solving a load case with `LoadCaseSolver`
+
+For ordinary solve-and-query workflows, define a load case in public
+load-case vocabulary and solve it through `LoadCaseSolver`:
+
+```python
+import numpy as np
+from bikewheelcalc import LoadCase, LoadCaseSolver
+
+solver = LoadCaseSolver(wheel, N=24)
+load_case = LoadCase.point_load(theta=0., force=[120., 500., 0., 0.])
+response = solver.solve(load_case)
+
+theta = np.linspace(0., 2*np.pi, 200)
+lat_disp = response.rim_def_lat(theta)
+rad_disp = response.rim_def_rad(theta)
+```
+
+The load vector uses the same component order as the rest of the library:
+`[lateral, radial, tangential, twist]`.
+
+### Expert usage: `ModeMatrix`
 
 The Mode Matrix Method, described in [[1]](#references), is a numerical technique for solving the equations of motion of the wheel to arbitrary precision. In this method, the deformations functions are approximated by sine and cosine functions, e.g.
 
