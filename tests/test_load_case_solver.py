@@ -1,7 +1,24 @@
 import numpy as np
 import pytest
 
-from bikewheelcalc import LoadCase, LoadCaseSolver, ModeMatrix, PointLoad
+from bikewheelcalc import BicycleWheel, Hub, LoadCase, LoadCaseSolver, ModeMatrix, PointLoad, Rim
+
+
+def build_ring_no_spokes():
+    'Return a wheel which approximates a ring with unit radius and no spokes.'
+
+    wheel = BicycleWheel()
+    wheel.hub = Hub(diameter=0.050, width=0.)
+    wheel.rim = Rim(radius=1., area=1e-6,
+                    I_lat=1e-9, I_rad=1e-9, J_tor=1e-9, I_warp=0.0,
+                    young_mod=1e9, shear_mod=1e9)
+
+    wheel.lace_radial(n_spokes=4, diameter=1e-9, young_mod=1e9, offset=0.)
+
+    for spoke in wheel.spokes:
+        spoke.tension = 1e-9
+
+    return wheel
 
 
 def test_point_load_solver_matches_modematrix(std_ncross):
@@ -58,10 +75,10 @@ def test_rim_displacement_rejects_unknown_component(std_ncross):
         response.rim_displacement(0., component='axial')
 
 
-def test_solved_load_case_exposes_in_plane_internal_forces(ring_no_spokes):
+def test_solved_load_case_exposes_in_plane_internal_forces():
     'Solved load cases should expose in-plane internal-force recovery.'
 
-    wheel = ring_no_spokes()
+    wheel = build_ring_no_spokes()
     response = LoadCaseSolver(wheel, N=128, smeared_spokes=False,
                               rim_tension=False, spoke_tension=True, r0=False).solve(
         LoadCase([
@@ -77,10 +94,10 @@ def test_solved_load_case_exposes_in_plane_internal_forces(ring_no_spokes):
                        np.cos(np.pi/4)/2 - 1./np.pi, rtol=1e-3)
 
 
-def test_solved_load_case_exposes_out_of_plane_internal_forces(ring_no_spokes):
+def test_solved_load_case_exposes_out_of_plane_internal_forces():
     'Solved load cases should expose out-of-plane moment and shear recovery.'
 
-    wheel = ring_no_spokes()
+    wheel = build_ring_no_spokes()
     response = LoadCaseSolver(wheel, N=128, smeared_spokes=True,
                               rim_tension=False, spoke_tension=True, r0=False).solve(
         LoadCase([
